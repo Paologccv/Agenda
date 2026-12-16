@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Boyfriend y Girlfriend Agenda</title>
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #fbf6ec;
+  --surface: #fffdf8;
+  --ink: #2b2318;
+  --muted: #6f6a52;
+  --line: #e6d9bd;
+  --accent: #b91c1c;
+  --yo: #15803d;
+  --ella: #dc2626;
+  --juntos: #eab308;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f2519;
+    --surface: #173424;
+    --ink: #f3efe2;
+    --muted: #a9c3a6;
+    --line: #2a4d37;
+    --accent: #fca5a5;
+    --yo: #4ade80;
+    --ella: #f87171;
+    --juntos: #facc15;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f2519;
+  --surface: #173424;
+  --ink: #f3efe2;
+  --muted: #a9c3a6;
+  --line: #2a4d37;
+  --accent: #fca5a5;
+  --yo: #4ade80;
+  --ella: #f87171;
+  --juntos: #facc15;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+header { position: relative; padding: 16px 16px 22px; }
+header::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0; height: 14px;
+  background-repeat: repeat-x;
+  background-size: 48px 14px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='14' viewBox='0 0 48 14'><circle cx='8' cy='7' r='3' fill='%2315803d'/><circle cx='24' cy='7' r='3' fill='%23dc2626'/><circle cx='40' cy='7' r='3' fill='%23eab308'/></svg>");
+}
+h1 { margin: 0; font-size: 22px; color: var(--accent); }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+.controls { margin: 12px 16px 0; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.label { font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.seg button {
+  border: 0; background: transparent; color: var(--ink);
+  font: inherit; font-size: 13px; padding: 7px 12px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { color: #fff; font-weight: 600; }
+.seg button[data-who="yo"][aria-pressed="true"] { background: var(--yo); }
+.seg button[data-who="ella"][aria-pressed="true"] { background: var(--ella); }
+.seg button[data-who="juntos"][aria-pressed="true"] { background: var(--juntos); color: #2b2318; }
+
+.legend { margin: 10px 16px 0; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+
+.status { margin: 8px 16px 0; font-size: 13px; color: var(--muted); }
+.wrap {
+  overflow-x: auto;
+  margin: 12px 16px 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  -webkit-overflow-scrolling: touch;
+  position: relative; z-index: 1;
+}
+
+/* Cuadrícula: 1 fila de encabezado + 48 filas de media hora */
+.agenda {
+  display: grid;
+  grid-template-columns: 64px repeat(7, minmax(120px, 1fr));
+  grid-template-rows: 40px repeat(48, 28px);
+  min-width: 900px;
+}
+.hd {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 13px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset -1px -1px 0 var(--line);
+}
+.hd.corner { left: 0; z-index: 4; }
+.tl {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--surface);
+  color: var(--muted); font-size: 12px;
+  display: flex; align-items: center; justify-content: flex-end;
+  padding-right: 8px; white-space: nowrap;
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.tl.hr {
+  box-shadow: inset -1px -1px 0 var(--line);
+}
+.slot {
+  position: relative;
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.slot.hr {
+  box-shadow: inset -1px -1px 0 var(--line);
+}
+.slot input {
+  width: 100%; height: 100%;
+  box-sizing: border-box;
+  border: 0; outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit; font-size: 13px;
+  padding: 0 8px;
+}
+.slot input:focus { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Bloque de evento: ocupa una o más medias horas, texto centrado */
+.blk {
+  position: relative; z-index: 1;
+  display: flex; align-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 24%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--c);
+}
+.blk.ev-yo { --c: var(--yo); }
+.blk.ev-ella { --c: var(--ella); }
+.blk.ev-juntos { --c: var(--juntos); }
+.blk:focus-within { box-shadow: inset 4px 0 0 var(--c), inset 0 0 0 2px var(--accent); }
+.blk input {
+  width: 100%; box-sizing: border-box;
+  border: 0; outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 500;
+  text-align: center;
+  padding: 0 46px;
+}
+.ctl {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: none; gap: 3px;
+}
+.blk:hover .ctl, .blk:focus-within .ctl { display: flex; }
+.ctl button {
+  width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--surface); color: var(--accent);
+  font-size: 14px; line-height: 20px; text-align: center; cursor: pointer;
+  box-shadow: 0 0 0 1px var(--line);
+}
+/* Contenido por encima de la nieve */
+header, .controls, .legend, .status { position: relative; z-index: 1; }
+/* Nieve de fondo: capas con tamaños y velocidades distintas */
+.snow, .snow2, .snow3 {
+  position: fixed; inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.snow::before, .snow::after, .snow2::before, .snow3::before {
+  content: "";
+  position: absolute; inset: -140px 0 0 0;
+  background-repeat: repeat;
+}
+.snow::before {
+  background-image: radial-gradient(circle, #b7c9d6 1.5px, transparent 2px);
+  background-size: 60px 60px;
+  background-position: 13px 0;
+  opacity: 0.7;
+  animation: fall-a 1.8s linear infinite;
+}
+.snow::after {
+  background-image: radial-gradient(circle, #b7c9d6 2.5px, transparent 3px);
+  background-size: 130px 130px;
+  opacity: 0.5;
+  animation: fall-b 3s linear infinite;
+}
+.snow2::before {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='95' height='95' viewBox='0 0 95 95'><g transform='translate(40 50) scale(0.21) translate(-20 -20)' stroke='%23b7c9d6' stroke-width='4' stroke-linecap='round' fill='none'><path d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(60 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(120 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(180 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(240 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(300 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><circle cx='20' cy='20' r='3' fill='%23b7c9d6' stroke='none'/></g></svg>"), radial-gradient(circle, #b7c9d6 2px, transparent 2.5px);
+  background-size: 95px 95px, 95px 95px;
+  background-position: 0 0, 31px 17px;
+  opacity: 0.6;
+  animation: fall-c 2.4s linear infinite;
+}
+.snow3::before {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='75' height='110' viewBox='0 0 75 110'><g transform='translate(53 43) scale(0.19) translate(-20 -20)' stroke='%23b7c9d6' stroke-width='4' stroke-linecap='round' fill='none'><path d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(60 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(120 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(180 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(240 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><path transform='rotate(300 20 20)' d='M20 20V3M20 9L16 5M20 9L24 5M20 15L17 12M20 15L23 12'/><circle cx='20' cy='20' r='3' fill='%23b7c9d6' stroke='none'/></g></svg>"), radial-gradient(circle, #b7c9d6 1.8px, transparent 2.3px);
+  background-size: 75px 110px, 75px 110px;
+  background-position: 0 0, 20px 60px;
+  opacity: 0.55;
+  animation: fall-d 2.1s linear infinite;
+}
+@keyframes fall-a {
+  from { transform: translateY(0); }
+  to { transform: translateY(60px); }
+}
+@keyframes fall-b {
+  from { transform: translateY(0); }
+  to { transform: translateY(130px); }
+}
+@keyframes fall-d {
+  from { transform: translateY(0); }
+  to { transform: translateY(110px); }
+}
+@keyframes fall-c {
+  from { transform: translateY(0); }
+  to { transform: translateY(95px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snow, .snow2, .snow3 { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="snow" aria-hidden="true"></div>
+<div class="snow2" aria-hidden="true"></div>
+<div class="snow3" aria-hidden="true"></div>
+<header>
+  <h1>Boyfriend y Girlfriend Agenda 🎄</h1>
+  <p class="sub">Los dos editan la misma agenda. Escribe en cualquier media hora; para alargar o acortar un evento, usa + y − (cada toque es media hora).</p>
+</header>
+
+<div class="controls">
+  <span class="label">Lo que escribo se marca como:</span>
+  <div class="seg" role="group" aria-label="Color de lo que escribo">
+    <button type="button" data-who="yo" aria-pressed="true">Paolo</button>
+    <button type="button" data-who="ella" aria-pressed="false">Natalia</button>
+    <button type="button" data-who="juntos" aria-pressed="false">Juntos ♥</button>
+  </div>
+</div>
+
+<div class="legend">
+  <span><span class="dot" style="background:var(--yo)"></span>Paolo</span>
+  <span><span class="dot" style="background:var(--ella)"></span>Natalia</span>
+  <span><span class="dot" style="background:var(--juntos)"></span>Juntos ♥</span>
+</div>
+
+<p class="status" id="status">Conectando…</p>
+<div class="wrap">
+  <div class="agenda" id="grid"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// PEGA AQUÍ LA CONFIGURACIÓN DE TU PROYECTO DE FIREBASE
+const firebaseConfig = {
+  apiKey: "AIzaSyApewapI5PI8gLU-N0jlcNpokESWqNUsiE",
+  authDomain: "agenda-np.firebaseapp.com",
+  projectId: "agenda-np",
+  storageBucket: "agenda-np.firebasestorage.app",
+  messagingSenderId: "490948859810",
+  appId: "1:490948859810:web:ecd4d64ed6df541f3f84fb"
+};
+
+(function () {
+  var DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  var SLOTS = 48; // medias horas
+  var KEY = "bgagenda-quien";
+  var VALID = { yo: true, ella: true, juntos: true };
+  var grid = document.getElementById("grid");
+  var status = document.getElementById("status");
+  var seg = document.querySelector(".seg");
+  var current = "yo";
+  var dbF = null;
+  var state = {};   // id -> { text, by, span }  (span en medias horas)
+  var pending = false;
+
+  try {
+    var saved = window.localStorage.getItem(KEY);
+    if (VALID[saved]) current = saved;
+  } catch (e) {}
+
+  function setCurrent(who) {
+    current = who;
+    seg.querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-who") === who ? "true" : "false");
+    });
+    try { window.localStorage.setItem(KEY, who); } catch (e) {}
+  }
+  setCurrent(current);
+  seg.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-who]");
+    if (b) setCurrent(b.getAttribute("data-who"));
+  });
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function idOf(d, s) { return "d" + d + "s" + pad(s); }
+  function parseId(id) {
+    var m = /^d(\d)s(\d\d)$/.exec(id);
+    return m ? { d: +m[1], s: +m[2] } : null;
+  }
+  function slotLabel(s) {
+    return pad(Math.floor(s / 2)) + ":" + (s % 2 ? "30" : "00");
+  }
+
+  // Construir la cuadrícula una sola vez
+  var html = '<div class="hd corner" style="grid-column:1;grid-row:1">Hora</div>';
+  DAYS.forEach(function (name, d) {
+    html += '<div class="hd" style="grid-column:' + (d + 2) + ';grid-row:1">' + name + '</div>';
+  });
+  for (var s = 0; s < SLOTS; s++) {
+    if (s % 2 === 0) {
+      html += '<div class="tl hr" style="grid-column:1;grid-row:' + (s + 2) + ' / span 2">' + slotLabel(s) + '</div>';
+    }
+    for (var d = 0; d < 7; d++) {
+      html += '<div class="slot' + (s % 2 ? ' hr' : '') + '" style="grid-column:' + (d + 2) + ';grid-row:' + (s + 2) + '">' +
+        '<input data-id="' + idOf(d, s) + '" type="text" aria-label="' + DAYS[d] + " " + slotLabel(s) +
+        '" maxlength="120" autocomplete="off"></div>';
+    }
+  }
+  grid.innerHTML = html;
+
+  // Medias horas ocupadas por un evento que empezó antes
+  function computeCover() {
+    var cover = {};
+    Object.keys(state).forEach(function (id) {
+      var st = state[id];
+      var p = parseId(id);
+      if (!p || !st.text) return;
+      for (var k = 1; k < st.span; k++) {
+        if (p.s + k >= SLOTS) break;
+        cover[idOf(p.d, p.s + k)] = true;
+      }
+    });
+    return cover;
+  }
+
+  function busy() {
+    var a = document.activeElement;
+    return !!(a && a.tagName === "INPUT" && grid.contains(a));
+  }
+
+  function render() {
+    if (busy()) { pending = true; return; }
+    doRender();
+  }
+
+  function doRender() {
+    pending = false;
+    grid.querySelectorAll(".blk").forEach(function (n) { n.remove(); });
+    grid.querySelectorAll(".slot input").forEach(function (el) { el.value = ""; });
+    Object.keys(state).forEach(function (id) {
+      var st = state[id];
+      var p = parseId(id);
+      if (!p || !st.text) return;
+      var el = document.createElement("div");
+      el.className = "blk ev-" + (VALID[st.by] ? st.by : "yo");
+      el.setAttribute("data-id", id);
+      el.style.gridColumn = String(p.d + 2);
+      el.style.gridRow = (p.s + 2) + " / span " + st.span;
+      var inp = document.createElement("input");
+      inp.type = "text";
+      inp.maxLength = 120;
+      inp.autocomplete = "off";
+      inp.setAttribute("aria-label", "Evento " + DAYS[p.d] + " " + slotLabel(p.s));
+      inp.value = st.text;
+      el.appendChild(inp);
+      var ctl = document.createElement("span");
+      ctl.className = "ctl";
+      ctl.innerHTML = '<button type="button" data-act="more" aria-label="Alargar media hora">+</button>' +
+        '<button type="button" data-act="less" aria-label="Acortar media hora">−</button>';
+      el.appendChild(ctl);
+      grid.appendChild(el);
+    });
+  }
+
+  grid.addEventListener("focusout", function () {
+    setTimeout(function () {
+      if (pending && !busy()) doRender();
+    }, 0);
+  });
+
+  function save(id, st) {
+    if (st && st.text) {
+      state[id] = st;
+    } else {
+      delete state[id];
+    }
+    render();
+    status.textContent = "Guardando…";
+    var data = st && st.text
+      ? { text: st.text, by: st.by, span: st.span, updated: Date.now() }
+      : { text: "", by: "", span: 1, updated: Date.now() };
+    setDoc(doc(dbF, "agenda", id), data)
+      .then(function () { status.textContent = "Guardado"; })
+      .catch(function () { status.textContent = "No se pudo guardar. Intenta de nuevo."; });
+  }
+
+  function extend(id, delta) {
+    var st = state[id];
+    if (!st || !st.text) return;
+    var p = parseId(id);
+    if (delta > 0) {
+      var ns = p.s + st.span;
+      if (ns >= SLOTS) { status.textContent = "Ese evento ya llega al final del día"; return; }
+      var nid = idOf(p.d, ns);
+      if (state[nid] || computeCover()[nid]) {
+        status.textContent = "Ese espacio ya está ocupado";
+        return;
+      }
+    }
+    var span = Math.max(1, st.span + delta);
+    if (span === st.span) return;
+    save(id, { text: st.text, by: st.by, span: span });
+  }
+
+  function init() {
+    try {
+      var app = initializeApp(firebaseConfig);
+      dbF = getFirestore(app);
+    } catch (e) {
+      status.textContent = "Falta configurar Firebase. Revisa los datos del proyecto.";
+      return;
+    }
+
+    var conectado = false;
+    setTimeout(function () {
+      if (!conectado) {
+        status.textContent = "No se conectó con Firebase. Revisa que la base de datos y las reglas estén publicadas, y que el archivo se llame index.html.";
+      }
+    }, 8000);
+
+    onSnapshot(collection(dbF, "agenda"), function (snap) {
+      conectado = true;
+      var docs = snap.docs.map(function (d) { return { id: d.id, data: d.data() || {} }; });
+      var next = {};
+      // Formato anterior (horas enteras): se convierte a medias horas
+      docs.forEach(function (x) {
+        var m = /^d(\d)h(\d\d)$/.exec(x.id);
+        if (!m || typeof x.data.text !== "string" || !x.data.text) return;
+        var span = Math.max(1, Math.floor(Number(x.data.span) || 1)) * 2;
+        var start = (+m[2]) * 2;
+        next[idOf(+m[1], start)] = { text: x.data.text, by: x.data.by, span: span };
+      });
+      // Formato nuevo: tiene prioridad sobre el anterior
+      docs.forEach(function (x) {
+        var p = parseId(x.id);
+        if (!p) return;
+        var text = typeof x.data.text === "string" ? x.data.text : "";
+        if (!text) { delete next[x.id]; return; }
+        var span = Math.min(Math.max(1, Math.floor(Number(x.data.span) || 1)), SLOTS - p.s);
+        next[x.id] = { text: text, by: x.data.by, span: span };
+      });
+      state = next;
+      render();
+      status.textContent = "Conectado · los cambios de los dos se ven en vivo";
+    }, function () {
+      status.textContent = "No se pudo leer la agenda. Revisa la configuración de Firebase.";
+    });
+
+    grid.addEventListener("change", function (e) {
+      var el = e.target;
+      if (!el || el.tagName !== "INPUT") return;
+      var holder = el.closest("[data-id]");
+      if (!holder) return;
+      var id = holder.getAttribute("data-id");
+      var text = el.value.trim().slice(0, 120);
+      var prev = state[id];
+      var hadEvent = !!(prev && prev.text);
+      if (!text && !hadEvent) { el.value = ""; return; }
+      if (!text) { save(id, null); return; }
+      if (hadEvent) {
+        save(id, { text: text, by: prev.by, span: prev.span });
+      } else {
+        save(id, { text: text, by: current, span: 1 });
+      }
+    });
+
+    grid.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-act]");
+      if (!b) return;
+      var holder = b.closest("[data-id]");
+      if (!holder) return;
+      extend(holder.getAttribute("data-id"), b.getAttribute("data-act") === "more" ? 1 : -1);
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
