@@ -210,7 +210,8 @@ header, .controls, .legend, .status { position: relative; z-index: 1; }
   box-shadow: 0 2px 6px rgba(255, 64, 96, 0.35);
 }
 .trash.armed { background: #d6264a; }
-.blk input { padding: 0 68px; }
+.blk input { padding: 0 8px; }
+.blk:hover input, .blk:focus-within input { padding: 0 66px 0 8px; }
 .ctl button.del { background: #ff4060; color: #fff; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
 .blk.dragging { opacity: 0.75; z-index: 5; }
 .is-dragging .blk { pointer-events: none; }
