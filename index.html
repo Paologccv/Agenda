@@ -214,7 +214,6 @@ header, .controls, .legend, .status { position: relative; z-index: 1; }
 }
 .trash.armed { background: #d6264a; }
 .blk input { padding: 0 8px; }
-.blk:hover input, .blk:focus-within input { padding: 0 86px 0 8px; }
 .ctl button.del { background: #ff4060; color: #fff; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
 .blk.dragging { opacity: 0.75; z-index: 5; }
 .is-dragging .blk { pointer-events: none; }
@@ -222,6 +221,30 @@ header, .controls, .legend, .status { position: relative; z-index: 1; }
 .blk.dragging { user-select: none; -webkit-user-select: none; }
 .slot.drop-ok { box-shadow: inset 0 0 0 2px var(--accent); }
 .ctl button.dup { background: #fff; color: #000; box-shadow: 0 0 0 1px var(--line); display: inline-flex; align-items: center; justify-content: center; }
+
+/* Eventos partidos: la barra de botones aparece arriba del evento */
+.blk.split input, .blk.split:hover input, .blk.split:focus-within input { padding: 0 6px; }
+.bar {
+  position: relative; z-index: 6;
+  display: none; align-items: center; justify-content: center; gap: 3px;
+  align-self: end;
+  height: 26px; padding: 0 5px; box-sizing: border-box;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  white-space: nowrap;
+}
+.blk:hover + .bar, .blk:focus-within + .bar, .bar:hover { display: flex; }
+.bar button {
+  width: 20px; height: 20px; min-width: 20px; flex-shrink: 0;
+  padding: 0; border: 0; border-radius: 50%;
+  background: var(--surface); color: var(--accent);
+  font-size: 13px; line-height: 20px; text-align: center; cursor: pointer;
+  box-shadow: 0 0 0 1px var(--line);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.bar button svg { width: 10px; height: 10px; }
+.bar button.dup { background: #fff; color: #000; }
+.bar button.del { background: #ff4060; color: #fff; box-shadow: none; }
 </style>
 </head>
 <body>
@@ -302,7 +325,7 @@ const firebaseConfig = {
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function idOf(d, s) { return "d" + d + "s" + pad(s); }
   function parseId(id) {
-    var m = /^d(\d)s(\d\d)$/.exec(id);
+    var m = /^d(\d)s(\d\d)/.exec(id);
     return m ? { d: +m[1], s: +m[2] } : null;
   }
   function slotLabel(s) {
@@ -351,10 +374,75 @@ const firebaseConfig = {
     doRender();
   }
 
+  // Id libre para un evento nuevo: si ya hay uno que empieza en esa media hora, se le agrega un sufijo
+  function uniqueFor(d, s) {
+    var base = idOf(d, s);
+    if (!state[base]) return base;
+    var n;
+    do {
+      n = base + "_" + Math.random().toString(36).slice(2, 7);
+    } while (state[n]);
+    return n;
+  }
+
+  // Reparte el ancho de la columna entre eventos que se empalman, con un orden fijo:
+  // Natalia a la izquierda, Paolo en medio y Juntos a la derecha, sin importar la hora
+  function layoutAll() {
+    var RANK = { ella: 0, yo: 1, juntos: 2 };
+    var days = {};
+    Object.keys(state).forEach(function (id) {
+      var st = state[id];
+      var p = parseId(id);
+      if (!p || !st.text) return;
+      var rank = RANK.hasOwnProperty(st.by) ? RANK[st.by] : 1;
+      (days[p.d] = days[p.d] || []).push({ id: id, s: p.s, e: p.s + st.span, rank: rank });
+    });
+    var out = {};
+    Object.keys(days).forEach(function (d) {
+      var items = days[d].sort(function (a, b) { return a.s - b.s || a.e - b.e; });
+      var clusters = [];
+      var cluster = null;
+      var clusterEnd = -1;
+      items.forEach(function (it) {
+        if (!cluster || it.s >= clusterEnd) {
+          cluster = { items: [] };
+          clusters.push(cluster);
+          clusterEnd = it.e;
+        } else {
+          clusterEnd = Math.max(clusterEnd, it.e);
+        }
+        cluster.items.push(it);
+      });
+      clusters.forEach(function (c) {
+        var byRank = {};
+        c.items.forEach(function (it) { (byRank[it.rank] = byRank[it.rank] || []).push(it); });
+        var offset = 0;
+        [0, 1, 2].forEach(function (r) {
+          var group = byRank[r];
+          if (!group) return;
+          var lanes = [];
+          group.forEach(function (it) {
+            var idx = -1;
+            for (var i = 0; i < lanes.length; i++) {
+              if (lanes[i] <= it.s) { idx = i; break; }
+            }
+            if (idx === -1) { lanes.push(it.e); idx = lanes.length - 1; }
+            else { lanes[idx] = it.e; }
+            it.lane = offset + idx;
+          });
+          offset += lanes.length;
+        });
+        c.items.forEach(function (it) { out[it.id] = { lane: it.lane, n: offset }; });
+      });
+    });
+    return out;
+  }
+
   function doRender() {
     pending = false;
     grid.querySelectorAll(".blk, .bar").forEach(function (n) { n.remove(); });
     grid.querySelectorAll(".slot input").forEach(function (el) { el.value = ""; });
+    var layout = layoutAll();
     Object.keys(state).forEach(function (id) {
       var st = state[id];
       var p = parseId(id);
@@ -364,6 +452,9 @@ const firebaseConfig = {
       el.setAttribute("data-id", id);
       el.style.gridColumn = String(p.d + 2);
       el.style.gridRow = (p.s + 2) + " / span " + st.span;
+      var lay = layout[id] || { lane: 0, n: 1 };
+      el.style.width = "calc(100% / " + lay.n + ")";
+      el.style.marginLeft = "calc(" + lay.lane + " * 100% / " + lay.n + ")";
       var inp = document.createElement("input");
       inp.type = "text";
       inp.maxLength = 120;
@@ -377,9 +468,26 @@ const firebaseConfig = {
         '<button type="button" data-act="less" aria-label="Acortar media hora">−</button>' +
         '<button type="button" class="dup" data-act="dup" aria-label="Duplicar evento">' + DUP_SVG + '</button>' +
         '<button type="button" class="del" data-act="del" aria-label="Borrar evento"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 12h10l1-12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v5M14 11v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>';
-      el.appendChild(ctl);
+      el.classList.add("split");
       el.addEventListener("pointerdown", startDrag);
       grid.appendChild(el);
+      {
+        var bar = document.createElement("div");
+        bar.className = "bar";
+        bar.setAttribute("data-id", id);
+        bar.style.gridColumn = String(p.d + 2);
+        bar.style.gridRow = String(Math.max(1, p.s + 1)) + " / span 1";
+        bar.style.width = "max-content";
+        bar.style.justifySelf = "start";
+        bar.style.marginLeft = "calc((" + lay.lane + " + 0.5) * 100% / " + lay.n + ")";
+        bar.style.transform = "translateX(-50%)";
+        bar.innerHTML =
+          '<button type="button" data-act="more" aria-label="Alargar media hora">+</button>' +
+          '<button type="button" data-act="less" aria-label="Acortar media hora">−</button>' +
+          '<button type="button" class="dup" data-act="dup" aria-label="Duplicar evento">' + DUP_SVG + '</button>' +
+          '<button type="button" class="del" data-act="del" aria-label="Borrar evento">' + DEL_SVG + '</button>';
+        grid.appendChild(bar);
+      }
     });
   }
 
@@ -412,11 +520,6 @@ const firebaseConfig = {
     if (delta > 0) {
       var ns = p.s + st.span;
       if (ns >= SLOTS) { status.textContent = "Ese evento ya llega al final del día"; return; }
-      var nid = idOf(p.d, ns);
-      if (state[nid] || computeCover()[nid]) {
-        status.textContent = "Ese espacio ya está ocupado";
-        return;
-      }
     }
     var span = Math.max(1, st.span + delta);
     if (span === st.span) return;
@@ -431,7 +534,6 @@ const firebaseConfig = {
       status.textContent = "Falta configurar Firebase. Revisa los datos del proyecto.";
       return;
     }
-
     var conectado = false;
     setTimeout(function () {
       if (!conectado) {
@@ -474,7 +576,12 @@ const firebaseConfig = {
       if (!holder) return;
       var id = holder.getAttribute("data-id");
       var text = el.value.trim().slice(0, 120);
-      var prev = state[id];
+      var isBlock = !!el.closest(".blk");
+      if (!isBlock) {
+        var pid = parseId(id);
+        if (pid && state[id] && state[id].text) id = uniqueFor(pid.d, pid.s);
+      }
+      var prev = isBlock ? state[id] : null;
       var hadEvent = !!(prev && prev.text);
       if (!text && !hadEvent) { el.value = ""; return; }
       if (!text) { save(id, null); return; }
@@ -519,17 +626,10 @@ const firebaseConfig = {
       status.textContent = "Ese evento ya está en el último día de la semana";
       return;
     }
-    var cover = computeCover();
-    for (var k = 0; k < st.span; k++) {
-      var cid = idOf(p.d + 1, p.s + k);
-      if (p.s + k >= SLOTS || state[cid] || cover[cid]) {
-        status.textContent = "Ese espacio del día siguiente ya está ocupado";
-        return;
-      }
-    }
-    save(idOf(p.d + 1, p.s), { text: st.text, by: st.by, span: st.span });
+    save(uniqueFor(p.d + 1, p.s), { text: st.text, by: st.by, span: st.span });
   }
 
+  var DEL_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 12h10l1-12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v5M14 11v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
   var dragId = null;
 
   // Mover un evento a otra media hora, si cabe y está libre
@@ -542,20 +642,7 @@ const firebaseConfig = {
       status.textContent = "Ese evento no cabe en esa hora";
       return;
     }
-    var saved = state[from];
-    delete state[from];
-    var cover = computeCover();
-    var libre = true;
-    for (var k = 0; k < st.span; k++) {
-      var nid = idOf(tp.d, tp.s + k);
-      if (state[nid] || cover[nid]) { libre = false; break; }
-    }
-    state[from] = saved;
-    if (!libre) {
-      status.textContent = "Ese espacio ya está ocupado";
-      return;
-    }
-    save(to, { text: st.text, by: st.by, span: st.span });
+    save(uniqueFor(tp.d, tp.s), { text: st.text, by: st.by, span: st.span });
     save(from, null);
   }
 
